@@ -61,7 +61,6 @@ import {
 } from "@/lib/subscription-utils";
 import { ContentBadge } from "@/components/ui/ContentBadge";
 import { AdminRumiHeroBanner } from "@/components/dashboard/AdminRumiHeroBanner";
-import { AdminAnalyticsOverviewPanel } from "@/components/dashboard/AdminAnalyticsOverviewPanel";
 import { QuickCreateStrip } from "@/components/dashboard/QuickCreateStrip";
 
 export interface AdminHomeDashboardProps {
@@ -900,17 +899,6 @@ export function AdminHomeDashboard({
         onCreateCourse={() => onCreateContent("Course")}
         onRefreshLive={() => void fetchLiveStudioSnapshot(true)}
         isRefreshingLive={isRefreshingLive}
-      />
-
-      {/* 1b. Analytics Overview Panel (Real Supabase & LMS Metrics) */}
-      <AdminAnalyticsOverviewPanel
-        profiles={liveProfiles}
-        proRequests={liveProRequests}
-        activeCatalogItems={activeCatalogItems}
-        totalMembersCount={totalMembersCount}
-        proMembersCount={proMembersCount}
-        estimatedRevenueIdr={estimatedRevenueIdr}
-        onShowToast={onShowToast}
       />
 
       {/* 2. Quick Create Strip */}
