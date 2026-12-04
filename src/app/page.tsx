@@ -99,6 +99,7 @@ import { AdminLearnersDirectory } from "@/components/admin/AdminLearnersDirector
 import { AdminMentorInbox } from "@/components/admin/AdminMentorInbox";
 import { CertificateStudioScreen } from "@/components/certificate/CertificateStudioScreen";
 import { AdminRewardsManager } from "@/components/admin/AdminRewardsManager";
+import { AdminLiveClassManager } from "@/components/admin/AdminLiveClassManager";
 import {
   AdminSettingsScreen,
 } from "@/components/admin/AdminHistoryAndSettings";
@@ -2426,6 +2427,11 @@ function RuangSosmedStudioInner() {
               />
             ) : activeNav === "rewards" ? (
               <AdminRewardsManager onShowToast={triggerToast} />
+            ) : activeNav === "live-class" ? (
+              <AdminLiveClassManager
+                onShowToast={triggerToast}
+                onGoToSettings={() => handleSelectNav("settings")}
+              />
             ) : activeNav === "settings" ? (
               <AdminSettingsScreen onShowToast={triggerToast} />
             ) : activeNav === "profile" ? (

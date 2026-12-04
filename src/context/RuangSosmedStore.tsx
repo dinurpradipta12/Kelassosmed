@@ -192,6 +192,24 @@ export interface LearnerPagesVisibilityConfig {
   showToolsPage: boolean;
 }
 
+export interface LiveClassItem {
+  id: string;
+  title: string;
+  description: string;
+  thumbnailUrl: string;
+  scheduledAt: string;
+  meetingUrl: string;
+  accessType: "free" | "paid";
+  priceIdr: number;
+  priceLabel: string;
+  freeForPro: boolean;
+  isBroadcasted: boolean;
+  speakerName?: string;
+  whatsappOverride?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const DEFAULT_LEARNER_PAGES_CONFIG: LearnerPagesVisibilityConfig = {
   showWikiPage: true,
   showFavoritesPage: true,
@@ -356,6 +374,9 @@ interface PersistedGlobalState {
   // Visibility toggles for Learner Portal pages (Wiki & Favorites)
   learnerPagesConfig: LearnerPagesVisibilityConfig;
 
+  // Live Class Broadcast Spotlight Items
+  liveClasses: LiveClassItem[];
+
   // Global Synchronized User Avatars & Points maps (keyed by lowercase email / name / username / id)
   userAvatars: Record<string, string>;
   userPointsMap: Record<string, number>;
@@ -365,6 +386,7 @@ interface PersistedGlobalState {
 }
 
 const STORAGE_KEY = "ruang_sosmed_2_0_clean_store_v6";
+const LIVE_CLASSES_STORAGE_KEY = "ruang_sosmed_live_classes_v1";
 const DELETED_THREADS_STORAGE_KEY = "ruang_sosmed_deleted_threads_v1";
 const DELETED_REPLIES_STORAGE_KEY = "ruang_sosmed_deleted_replies_v1";
 const DELETED_CONTENT_IDS_STORAGE_KEY = "ruang_sosmed_deleted_content_ids_v1";
@@ -1114,6 +1136,49 @@ async function syncLearnerPagesConfigToSupabase(
     if (process.env.NODE_ENV !== "production") {
       console.warn(
         "[RuangSosmed] Failed to sync learnerPagesConfig to Supabase:",
+        err
+      );
+    }
+  }
+}
+
+async function syncLiveClassesToSupabase(items: LiveClassItem[]) {
+  if (!isSupabaseConfigured) return;
+
+  try {
+    const existing = await getLatestSystemContentRow("__SYSTEM_LIVE_CLASSES__");
+
+    const payload = {
+      liveClasses: items,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (existing?.id) {
+      await supabase
+        .from("contents")
+        .update({
+          settings_json: payload,
+          status: "published",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", existing.id);
+    } else {
+      await supabase.from("contents").insert({
+        id: newUuid(),
+        title: "__SYSTEM_LIVE_CLASSES__",
+        type: "page",
+        status: "published",
+        description: "System storage for Live Class Broadcasts",
+        urgency: "not_urgent",
+        estimated_minutes: 0,
+        points_reward: 0,
+        settings_json: payload,
+      });
+    }
+  } catch (err) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(
+        "[RuangSosmed] Failed to sync liveClasses to Supabase:",
         err
       );
     }
@@ -2595,6 +2660,7 @@ export const DEMO_GLOBAL_STATE: PersistedGlobalState = {
   learnerProConfig: DEFAULT_LEARNER_PRO_CONFIG,
   maintenanceConfig: DEFAULT_MAINTENANCE_CONFIG,
   learnerPagesConfig: DEFAULT_LEARNER_PAGES_CONFIG,
+  liveClasses: [],
   userAvatars: {},
   userPointsMap: {},
   adminNotifications: [],
@@ -2654,6 +2720,7 @@ const DEFAULT_GLOBAL_STATE: PersistedGlobalState = {
   learnerProConfig: DEFAULT_LEARNER_PRO_CONFIG,
   maintenanceConfig: DEFAULT_MAINTENANCE_CONFIG,
   learnerPagesConfig: DEFAULT_LEARNER_PAGES_CONFIG,
+  liveClasses: [],
   userAvatars: {},
   userPointsMap: {},
   adminNotifications: [],
@@ -2930,6 +2997,15 @@ interface RuangSosmedStoreContextValue extends PersistedGlobalState {
 
   // 12c. Learner Portal Pages Visibility Configuration (Wiki & Favorites)
   updateLearnerPagesConfig: (patch: Partial<LearnerPagesVisibilityConfig>) => void;
+
+  // 12d. Live Class Broadcast Spotlight Management (Admin -> Learner Home)
+  activeLiveClass: LiveClassItem | null;
+  addLiveClass: (
+    input: Omit<LiveClassItem, "id" | "createdAt" | "updatedAt">
+  ) => LiveClassItem;
+  updateLiveClass: (id: string, patch: Partial<LiveClassItem>) => void;
+  deleteLiveClass: (id: string) => void;
+  setLiveClassBroadcast: (id: string, broadcast: boolean) => void;
 
   // 13. Cross-User Avatar Synchronization Registry
   updateUserAvatarInStore: (
@@ -3684,6 +3760,25 @@ export function RuangSosmedProvider({
                 })()
               : {}),
           },
+          liveClasses:
+            typeof window !== "undefined"
+              ? (() => {
+                  try {
+                    const rawLive = window.localStorage.getItem(
+                      LIVE_CLASSES_STORAGE_KEY
+                    );
+                    if (rawLive) {
+                      const parsedLive = JSON.parse(rawLive);
+                      if (Array.isArray(parsedLive)) return parsedLive;
+                    }
+                  } catch {}
+                  return Array.isArray(parsed.liveClasses)
+                    ? parsed.liveClasses
+                    : [];
+                })()
+              : Array.isArray(parsed.liveClasses)
+              ? parsed.liveClasses
+              : [],
           userAvatars: (() => {
             const merged: Record<string, string> = {
               ...(parsed.userAvatars || {}),
@@ -3828,6 +3923,20 @@ export function RuangSosmedProvider({
                   }
                 })()
               : DEFAULT_LEARNER_PAGES_CONFIG,
+          liveClasses:
+            typeof window !== "undefined"
+              ? (() => {
+                  try {
+                    const rawLive = window.localStorage.getItem(
+                      LIVE_CLASSES_STORAGE_KEY
+                    );
+                    const parsedLive = rawLive ? JSON.parse(rawLive) : [];
+                    return Array.isArray(parsedLive) ? parsedLive : [];
+                  } catch {
+                    return [];
+                  }
+                })()
+              : [],
           userAvatars:
             typeof window !== "undefined"
               ? (() => {
@@ -3900,6 +4009,16 @@ export function RuangSosmedProvider({
               ...parsedCfg,
             },
           }));
+        } catch {}
+      } else if (e.key === LIVE_CLASSES_STORAGE_KEY && e.newValue) {
+        try {
+          const parsedLive = JSON.parse(e.newValue);
+          if (Array.isArray(parsedLive)) {
+            setState((prev) => ({
+              ...prev,
+              liveClasses: parsedLive,
+            }));
+          }
         } catch {}
       } else if (
         (e.key === DELETED_THREADS_STORAGE_KEY ||
@@ -4099,6 +4218,21 @@ export function RuangSosmedProvider({
             setState((prev) => ({
               ...prev,
               learnerPagesConfig: incomingCfg,
+            }));
+          } else if (
+            event.data?.type === "LIVE_CLASSES_UPDATED" &&
+            Array.isArray(event.data.liveClasses)
+          ) {
+            const incomingLive = event.data.liveClasses as LiveClassItem[];
+            try {
+              window.localStorage.setItem(
+                LIVE_CLASSES_STORAGE_KEY,
+                JSON.stringify(incomingLive)
+              );
+            } catch {}
+            setState((prev) => ({
+              ...prev,
+              liveClasses: incomingLive,
             }));
           } else if (
             event.data?.type === "ADMIN_NOTIFICATION_NEW" &&
@@ -5429,6 +5563,15 @@ export function RuangSosmedProvider({
                 }
               : null;
 
+          const systemLiveClassesRow = pickLatestSystemRow(
+            "__SYSTEM_LIVE_CLASSES__"
+          );
+          const remoteLiveClasses: LiveClassItem[] | null = Array.isArray(
+            systemLiveClassesRow?.settings_json?.liveClasses
+          )
+            ? (systemLiveClassesRow.settings_json.liveClasses as LiveClassItem[])
+            : null;
+
           const systemCohortProjectsRow = pickLatestSystemRow(
             "__SYSTEM_COHORT_PROJECTS__"
           );
@@ -6477,6 +6620,27 @@ export function RuangSosmedProvider({
             void syncLearnerPagesConfigToSupabase(prev.learnerPagesConfig);
           }
 
+          // 4e) Sinkronisasi Live Class Broadcast Spotlight
+          let nextLiveClasses = prev.liveClasses ?? [];
+          let liveClassesChanged = false;
+          if (remoteLiveClasses) {
+            if (
+              JSON.stringify(prev.liveClasses ?? []) !==
+              JSON.stringify(remoteLiveClasses)
+            ) {
+              nextLiveClasses = remoteLiveClasses;
+              liveClassesChanged = true;
+              try {
+                window.localStorage.setItem(
+                  LIVE_CLASSES_STORAGE_KEY,
+                  JSON.stringify(remoteLiveClasses)
+                );
+              } catch {}
+            }
+          } else if (isStaffSession && (prev.liveClasses ?? []).length > 0) {
+            void syncLiveClassesToSupabase(prev.liveClasses ?? []);
+          }
+
           // 5) Sinkronisasi Inbox Pesan Mentor & Laporan Kendala dari Supabase
           let nextThreads = prev.discussionThreads ?? [];
           let threadsChanged = false;
@@ -6979,6 +7143,7 @@ export function RuangSosmedProvider({
             !proConfigChanged &&
             !maintenanceConfigChanged &&
             !learnerPagesConfigChanged &&
+            !liveClassesChanged &&
             !threadsChanged &&
             !issuesChanged &&
             !avatarsChanged &&
@@ -7001,6 +7166,7 @@ export function RuangSosmedProvider({
             learnerProConfig: nextLearnerProConfig,
             maintenanceConfig: nextMaintenanceConfig,
             learnerPagesConfig: nextLearnerPagesConfig,
+            liveClasses: nextLiveClasses,
             cohortProjects: nextCohortProjects,
             learnerPoints: activeUserPoints,
             learnerNotifications: nextNotifications,
@@ -12555,6 +12721,131 @@ export function RuangSosmedProvider({
     []
   );
 
+  const persistLiveClasses = useCallback((nextItems: LiveClassItem[]) => {
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          LIVE_CLASSES_STORAGE_KEY,
+          JSON.stringify(nextItems)
+        );
+      } catch {}
+
+      if ("BroadcastChannel" in window) {
+        try {
+          const bc = new BroadcastChannel("ruang_sosmed_channel");
+          bc.postMessage({
+            type: "LIVE_CLASSES_UPDATED",
+            liveClasses: nextItems,
+          });
+          bc.close();
+        } catch {}
+      }
+    }
+
+    cachedContentsRowsRef.current = null;
+    lastContentsWmKeyRef.current = "";
+    lastWatermarkRef.current = "";
+    void syncLiveClassesToSupabase(nextItems);
+
+    setState((prev) => ({
+      ...prev,
+      liveClasses: nextItems,
+    }));
+  }, []);
+
+  const addLiveClass = useCallback(
+    (
+      input: Omit<LiveClassItem, "id" | "createdAt" | "updatedAt">
+    ): LiveClassItem => {
+      const nowIso = new Date().toISOString();
+      const newItem: LiveClassItem = {
+        ...input,
+        id: newUuid(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const existing = stateRef.current.liveClasses || [];
+      const baseList = newItem.isBroadcasted
+        ? existing.map((item) =>
+            item.isBroadcasted
+              ? { ...item, isBroadcasted: false, updatedAt: nowIso }
+              : item
+          )
+        : existing;
+      const nextItems = [newItem, ...baseList];
+      persistLiveClasses(nextItems);
+      return newItem;
+    },
+    [persistLiveClasses]
+  );
+
+  const updateLiveClass = useCallback(
+    (id: string, patch: Partial<LiveClassItem>) => {
+      const nowIso = new Date().toISOString();
+      const existing = stateRef.current.liveClasses || [];
+      const nextItems = existing.map((item) => {
+        if (item.id === id) {
+          return {
+            ...item,
+            ...patch,
+            id: item.id,
+            updatedAt: nowIso,
+          };
+        }
+        if (patch.isBroadcasted === true && item.isBroadcasted) {
+          return {
+            ...item,
+            isBroadcasted: false,
+            updatedAt: nowIso,
+          };
+        }
+        return item;
+      });
+      persistLiveClasses(nextItems);
+    },
+    [persistLiveClasses]
+  );
+
+  const deleteLiveClass = useCallback(
+    (id: string) => {
+      const existing = stateRef.current.liveClasses || [];
+      const nextItems = existing.filter((item) => item.id !== id);
+      persistLiveClasses(nextItems);
+    },
+    [persistLiveClasses]
+  );
+
+  const setLiveClassBroadcast = useCallback(
+    (id: string, broadcast: boolean) => {
+      const nowIso = new Date().toISOString();
+      const existing = stateRef.current.liveClasses || [];
+      const nextItems = existing.map((item) => {
+        if (item.id === id) {
+          return {
+            ...item,
+            isBroadcasted: broadcast,
+            updatedAt: nowIso,
+          };
+        }
+        if (broadcast && item.isBroadcasted) {
+          return {
+            ...item,
+            isBroadcasted: false,
+            updatedAt: nowIso,
+          };
+        }
+        return item;
+      });
+      persistLiveClasses(nextItems);
+    },
+    [persistLiveClasses]
+  );
+
+  const activeLiveClass = useMemo(
+    () => (state.liveClasses || []).find((item) => item.isBroadcasted) || null,
+    [state.liveClasses]
+  );
+
   const resolveUserAvatar = useCallback(
     (...identifiers: (string | undefined | null)[]): string => {
       const map = state.userAvatars || stateRef.current.userAvatars || {};
@@ -12970,6 +13261,11 @@ export function RuangSosmedProvider({
     updateLearnerProConfig,
     updateMaintenanceConfig,
     updateLearnerPagesConfig,
+    activeLiveClass,
+    addLiveClass,
+    updateLiveClass,
+    deleteLiveClass,
+    setLiveClassBroadcast,
     updateUserAvatarInStore,
     resolveUserAvatar,
     resolveUserPoints,

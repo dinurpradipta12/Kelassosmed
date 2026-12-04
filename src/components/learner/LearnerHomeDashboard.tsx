@@ -6,10 +6,13 @@ import {
   Award,
   BarChart3,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Compass,
+  Crown,
+  ExternalLink,
   Flame,
   FolderOpen,
   Gift,
@@ -17,11 +20,15 @@ import {
   Layers,
   Lock,
   Play,
+  QrCode,
+  Radio,
   Search,
   Sparkles,
   Star,
   TrendingUp,
   Trophy,
+  User,
+  Video,
   X,
   Zap,
 } from "lucide-react";
@@ -46,6 +53,11 @@ import {
   RumiMascotIllustration,
 } from "@/components/learner/RumiEvolutionMascot";
 import { LiveLocalWeatherBar } from "@/components/learner/LiveLocalWeatherBar";
+import { LiveClassJoinModal } from "@/components/learner/LiveClassJoinModal";
+import type {
+  LearnerProPlanConfig,
+  LiveClassItem,
+} from "@/context/RuangSosmedStore";
 
 export interface LearnerHomeFolderItem {
   name: string;
@@ -94,6 +106,9 @@ export interface LearnerHomeDashboardProps {
   onOpenCertificateModal: () => void;
   onOpenRewardsModal: () => void;
   onOpenUpgradeModal?: () => void;
+  activeLiveClass?: LiveClassItem | null;
+  learnerEmail?: string;
+  learnerProConfig?: Partial<LearnerProPlanConfig>;
 }
 
 const CHART_BAR_COLORS = [
@@ -142,12 +157,16 @@ export function LearnerHomeDashboard({
   onOpenCertificateModal,
   onOpenRewardsModal,
   onOpenUpgradeModal,
+  activeLiveClass,
+  learnerEmail,
+  learnerProConfig,
 }: LearnerHomeDashboardProps) {
   const [ringMode, setRingMode] = useState<"status" | "folder">("status");
   const [chartMode, setChartMode] = useState<"courses" | "skills">("courses");
   const [hoveredCourseId, setHoveredCourseId] = useState<string | null>(null);
   const [mascotPaused, setMascotPaused] = useState(false);
   const [evolutionModalOpen, setEvolutionModalOpen] = useState(false);
+  const [liveClassModalOpen, setLiveClassModalOpen] = useState(false);
   const [liveGreeting, setLiveGreeting] = useState<string | null>(null);
 
   const handleHourChange = useCallback((hour24: number) => {
@@ -529,208 +548,367 @@ export function LearnerHomeDashboard({
         </section>
       )}
 
-      {/* 1. Playful Hero Welcome Card + Cute Mascot "Rumi" + XP Level Bar */}
-      <section
-        aria-label="Dashboard Belajar Ruang Sosmed"
-        className="order-1 rs-hero-pastel relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-[0_4px_20px_rgba(79,57,246,0.06)]"
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
-          {/* Left Mascot + Greeting + Level Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 min-w-0 flex-1">
-            <div className="flex items-center gap-3 sm:block shrink-0">
-              <button
-                type="button"
-                onClick={() => setMascotPaused((p) => !p)}
-                aria-label={
-                  mascotPaused
-                    ? `Putar animasi ${levelInfo.formName}`
-                    : `Jeda animasi ${levelInfo.formName}`
-                }
-                title={
-                  mascotPaused
-                    ? `Klik ${levelInfo.formName} untuk memutar animasi`
-                    : `Klik ${levelInfo.formName} untuk jeda animasi`
-                }
-                className="rs-rumi-trigger inline-flex items-center justify-center bg-transparent border-0 p-0 rounded-full hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F39F6] cursor-pointer"
-              >
-                <RumiMascotIllustration
-                  stage={levelInfo.stage}
-                  paused={mascotPaused}
-                  sizeClass="w-20 h-20 sm:w-40 sm:h-40 lg:w-44 lg:h-44"
-                />
-              </button>
-              <div className="sm:hidden space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setEvolutionModalOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white/90 border border-[#E2E8F0] px-2.5 py-0.5 text-[11px] font-bold text-[#4F39F6] cursor-pointer"
-                >
-                  <span>{levelInfo.emoji}</span>
-                  <span>
-                    Lv.{levelInfo.level} • {levelInfo.formName}
-                  </span>
-                </button>
-              </div>
-            </div>
+      {/* 1. Playful Hero Welcome Card + Cute Mascot "Rumi" + XP Level Bar (+ Live Class Spotlight when broadcasted) */}
+      {(() => {
+        const canJoinLiveClassDirectly = Boolean(
+          activeLiveClass &&
+            (activeLiveClass.accessType === "free" ||
+              (activeLiveClass.freeForPro && learnerIsPro))
+        );
 
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEvolutionModalOpen(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white border border-[#EAECEF] hover:border-[#4F39F6]/40 px-2.5 py-0.5 text-[11px] font-extrabold text-[#4F39F6] shadow-2xs transition-colors cursor-pointer"
-                >
-                  <span>{levelInfo.emoji}</span>
-                  <span>
-                    Lv.{levelInfo.level} • {levelInfo.formName}
-                  </span>
-                  <span className="text-[#64748B] font-semibold">
-                    ({levelInfo.title})
-                  </span>
-                </button>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-2xs ${
-                    learnerIsPro
-                      ? isUnlimitedPro
-                        ? "bg-[#ECFDF5] border-[#10B981]/35 text-[#059669]"
-                        : "bg-[#EEF2FF] border-[#4F39F6]/30 text-[#4F39F6]"
-                      : "bg-white/95 border-[#EAECEF] text-[#475569]"
-                  }`}
-                >
-                  <Zap
-                    size={10}
-                    fill="currentColor"
-                    className={learnerIsPro ? "" : "text-[#F59E0B]"}
-                  />
-                  <span>Paket {activeTierLabel}</span>
-                </span>
-              </div>
+        const formatLiveDateLabel = (raw: string) => {
+          const val = (raw || "").trim();
+          if (!val) return "Jadwal segera hadir";
+          const parsed = new Date(val);
+          if (Number.isNaN(parsed.getTime())) return val;
+          try {
+            const dateStr = parsed.toLocaleDateString("id-ID", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            });
+            const timeStr = parsed.toLocaleTimeString("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            return `${dateStr} • ${timeStr}`;
+          } catch {
+            return val;
+          }
+        };
 
-              <div>
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#121215]">
-                  {liveGreeting || timeGreeting}, {learnerFirstName}! 👋
-                </h1>
-              </div>
+        const handleJoinLiveClassClick = () => {
+          if (!activeLiveClass) return;
+          if (canJoinLiveClassDirectly) {
+            const rawUrl = (activeLiveClass.meetingUrl || "").trim();
+            if (rawUrl) {
+              const normalizedUrl = /^https?:\/\//i.test(rawUrl)
+                ? rawUrl
+                : `https://${rawUrl}`;
+              window.open(normalizedUrl, "_blank", "noopener,noreferrer");
+              return;
+            }
+          }
+          setLiveClassModalOpen(true);
+        };
 
-              {/* XP Progress Bar + Evolution Modal Trigger */}
-              <div className="max-w-lg space-y-1.5 pt-0.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[#4F39F6] tabular-nums">
-                      {levelInfo.xp.toLocaleString()} XP Terkumpul
-                    </span>
+        const heroSection = (
+          <section
+            aria-label="Dashboard Belajar Ruang Sosmed"
+            className={`${
+              activeLiveClass ? "lg:col-span-8 xl:col-span-9" : "order-1"
+            } rs-hero-pastel relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-[0_4px_20px_rgba(79,57,246,0.06)] flex flex-col justify-center`}
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+              {/* Left Mascot + Greeting + Level Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 min-w-0 flex-1">
+                <div className="flex items-center gap-3 sm:block shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMascotPaused((p) => !p)}
+                    aria-label={
+                      mascotPaused
+                        ? `Putar animasi ${levelInfo.formName}`
+                        : `Jeda animasi ${levelInfo.formName}`
+                    }
+                    title={
+                      mascotPaused
+                        ? `Klik ${levelInfo.formName} untuk memutar animasi`
+                        : `Klik ${levelInfo.formName} untuk jeda animasi`
+                    }
+                    className="rs-rumi-trigger inline-flex items-center justify-center bg-transparent border-0 p-0 rounded-full hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F39F6] cursor-pointer"
+                  >
+                    <RumiMascotIllustration
+                      stage={levelInfo.stage}
+                      paused={mascotPaused}
+                      sizeClass={
+                        activeLiveClass
+                          ? "w-20 h-20 sm:w-32 sm:h-32 xl:w-36 xl:h-36"
+                          : "w-20 h-20 sm:w-40 sm:h-40 lg:w-44 lg:h-44"
+                      }
+                    />
+                  </button>
+                  <div className="sm:hidden space-y-1">
                     <button
                       type="button"
                       onClick={() => setEvolutionModalOpen(true)}
-                      className="text-[10px] font-bold text-[#6D28D9] hover:text-[#4F39F6] underline cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-full bg-white/90 border border-[#E2E8F0] px-2.5 py-0.5 text-[11px] font-bold text-[#4F39F6] cursor-pointer"
                     >
-                      Lihat 5 Tahap Evolusi ✨
-                    </button>
-                  </div>
-                  <span className="text-[#64748B] tabular-nums">
-                    {levelInfo.nextXp === null
-                      ? "Wujud Superior Tercapai! 🏆"
-                      : `${levelInfo.xpToNext} XP lagi ke ${levelInfo.nextTier?.formName}`}
-                  </span>
-                </div>
-                <progress
-                  className="rs-progress-bar"
-                  value={levelInfo.levelProgressPct}
-                  max={100}
-                  aria-label="Progress level XP belajar"
-                  aria-valuetext={`${levelInfo.xp} XP, ${levelInfo.levelProgressPct}% menuju level berikutnya`}
-                  style={
-                    {
-                      "--bar-height": "9px",
-                      "--progress-bar-fill": "#4F39F6",
-                      "--progress-bar-track": "rgba(255,255,255,0.85)",
-                    } as React.CSSProperties
-                  }
-                />
-              </div>
-
-              {/* Action Buttons / Redeem Form */}
-              {stats.totalCourses > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {primaryCourseEntry && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onContinueCourseDirectly(primaryCourseEntry.course)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F39F6] hover:bg-[#3B28CC] px-4 py-2 text-xs font-bold text-white shadow-[0_4px_12px_rgba(79,57,246,0.28)] transition-all cursor-pointer"
-                    >
-                      <Play size={13} fill="currentColor" />
-                      <span className="truncate max-w-[200px]">
-                        {primaryCourseEntry.lockedByPro
-                          ? `Buka ${primaryCourseEntry.course.title}`
-                          : primaryCourseEntry.progressPct > 0
-                          ? `Lanjut: ${primaryCourseEntry.course.title}`
-                          : `Mulai: ${primaryCourseEntry.course.title}`}
+                      <span>{levelInfo.emoji}</span>
+                      <span>
+                        Lv.{levelInfo.level} • {levelInfo.formName}
                       </span>
                     </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={onOpenRedeemModal}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 hover:bg-white border border-[#EAECEF] px-3 py-2 text-xs font-bold text-[#121215] shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <KeyRound size={13} className="text-[#4F39F6]" />
-                    <span>Redeem Kode</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab("catalog")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/80 hover:bg-white border border-[#EAECEF] px-3 py-2 text-xs font-semibold text-[#475569] hover:text-[#121215] transition-colors cursor-pointer"
-                  >
-                    <Compass size={13} className="text-[#0EA5E9]" />
-                    <span>Buka Katalog</span>
-                  </button>
-                </div>
-              ) : (
-                <form
-                  onSubmit={onRedeemCodeSubmit}
-                  className="w-full max-w-md rounded-2xl bg-white/95 border border-[#EAECEF] p-3 space-y-2 shadow-xs"
-                >
-                  <label
-                    htmlFor="home-redeem-code-input"
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#121215]"
-                  >
-                    <KeyRound size={13} className="text-[#4F39F6]" />
-                    <span>Masuk dengan Kode Materi / Folder</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="home-redeem-code-input"
-                      type="text"
-                      value={folderCodeInput}
-                      onChange={(e) =>
-                        onFolderCodeInputChange(e.target.value.toUpperCase())
-                      }
-                      placeholder="Mis. MBSM-B01 atau MBI-2026"
-                      className="flex-1 min-w-0 rounded-lg bg-[#F8F9FB] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#121215] placeholder:normal-case placeholder:font-normal placeholder:text-[#9CA3AF] border border-[#EAECEF] focus:bg-white focus:border-[#4F39F6] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!folderCodeInput.trim()}
-                      className="shrink-0 rounded-lg bg-[#4F39F6] hover:bg-[#3B28CC] disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors"
-                    >
-                      Masuk
-                    </button>
                   </div>
-                </form>
-              )}
-            </div>
-          </div>
+                </div>
 
-          {/* Right iOS-style Borderless Clock + Realtime Weather & Location */}
-          <div className="shrink-0 flex flex-col items-start lg:items-end justify-center pt-2 lg:pt-0 lg:pl-6 border-t lg:border-t-0 lg:border-l border-[#4F39F6]/10">
-            <LiveLocalWeatherBar onHourChange={handleHourChange} />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEvolutionModalOpen(true)}
+                      className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white border border-[#EAECEF] hover:border-[#4F39F6]/40 px-2.5 py-0.5 text-[11px] font-extrabold text-[#4F39F6] shadow-2xs transition-colors cursor-pointer"
+                    >
+                      <span>{levelInfo.emoji}</span>
+                      <span>
+                        Lv.{levelInfo.level} • {levelInfo.formName}
+                      </span>
+                      <span className="text-[#64748B] font-semibold">
+                        ({levelInfo.title})
+                      </span>
+                    </button>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-2xs ${
+                        learnerIsPro
+                          ? isUnlimitedPro
+                            ? "bg-[#ECFDF5] border-[#10B981]/35 text-[#059669]"
+                            : "bg-[#EEF2FF] border-[#4F39F6]/30 text-[#4F39F6]"
+                          : "bg-white/95 border-[#EAECEF] text-[#475569]"
+                      }`}
+                    >
+                      <Zap
+                        size={10}
+                        fill="currentColor"
+                        className={learnerIsPro ? "" : "text-[#F59E0B]"}
+                      />
+                      <span>Paket {activeTierLabel}</span>
+                    </span>
+                  </div>
+
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#121215]">
+                      {liveGreeting || timeGreeting}, {learnerFirstName}! 👋
+                    </h1>
+                  </div>
+
+                  {/* XP Progress Bar + Evolution Modal Trigger */}
+                  <div className="max-w-lg space-y-1.5 pt-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[#4F39F6] tabular-nums">
+                          {levelInfo.xp.toLocaleString()} XP Terkumpul
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEvolutionModalOpen(true)}
+                          className="text-[10px] font-bold text-[#6D28D9] hover:text-[#4F39F6] underline cursor-pointer"
+                        >
+                          Lihat 5 Tahap Evolusi ✨
+                        </button>
+                      </div>
+                      <span className="text-[#64748B] tabular-nums">
+                        {levelInfo.nextXp === null
+                          ? "Wujud Superior Tercapai! 🏆"
+                          : `${levelInfo.xpToNext} XP lagi ke ${levelInfo.nextTier?.formName}`}
+                      </span>
+                    </div>
+                    <progress
+                      className="rs-progress-bar"
+                      value={levelInfo.levelProgressPct}
+                      max={100}
+                      aria-label="Progress level XP belajar"
+                      aria-valuetext={`${levelInfo.xp} XP, ${levelInfo.levelProgressPct}% menuju level berikutnya`}
+                      style={
+                        {
+                          "--bar-height": "9px",
+                          "--progress-bar-fill": "#4F39F6",
+                          "--progress-bar-track": "rgba(255,255,255,0.85)",
+                        } as React.CSSProperties
+                      }
+                    />
+                  </div>
+
+                  {/* Action Buttons / Redeem Form */}
+                  {stats.totalCourses > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {primaryCourseEntry && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onContinueCourseDirectly(primaryCourseEntry.course)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F39F6] hover:bg-[#3B28CC] px-4 py-2 text-xs font-bold text-white shadow-[0_4px_12px_rgba(79,57,246,0.28)] transition-all cursor-pointer"
+                        >
+                          <Play size={13} fill="currentColor" />
+                          <span className="truncate max-w-[200px]">
+                            {primaryCourseEntry.lockedByPro
+                              ? `Buka ${primaryCourseEntry.course.title}`
+                              : primaryCourseEntry.progressPct > 0
+                              ? `Lanjut: ${primaryCourseEntry.course.title}`
+                              : `Mulai: ${primaryCourseEntry.course.title}`}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={onOpenRedeemModal}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 hover:bg-white border border-[#EAECEF] px-3 py-2 text-xs font-bold text-[#121215] shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <KeyRound size={13} className="text-[#4F39F6]" />
+                        <span>Redeem Kode</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab("catalog")}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white/80 hover:bg-white border border-[#EAECEF] px-3 py-2 text-xs font-semibold text-[#475569] hover:text-[#121215] transition-colors cursor-pointer"
+                      >
+                        <Compass size={13} className="text-[#0EA5E9]" />
+                        <span>Buka Katalog</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={onRedeemCodeSubmit}
+                      className="w-full max-w-md rounded-2xl bg-white/95 border border-[#EAECEF] p-3 space-y-2 shadow-xs"
+                    >
+                      <label
+                        htmlFor="home-redeem-code-input"
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#121215]"
+                      >
+                        <KeyRound size={13} className="text-[#4F39F6]" />
+                        <span>Masuk dengan Kode Materi / Folder</span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="home-redeem-code-input"
+                          type="text"
+                          value={folderCodeInput}
+                          onChange={(e) =>
+                            onFolderCodeInputChange(e.target.value.toUpperCase())
+                          }
+                          placeholder="Mis. MBSM-B01 atau MBI-2026"
+                          className="flex-1 min-w-0 rounded-lg bg-[#F8F9FB] px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#121215] placeholder:normal-case placeholder:font-normal placeholder:text-[#9CA3AF] border border-[#EAECEF] focus:bg-white focus:border-[#4F39F6] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!folderCodeInput.trim()}
+                          className="shrink-0 rounded-lg bg-[#4F39F6] hover:bg-[#3B28CC] disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors"
+                        >
+                          Masuk
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </div>
+
+              {/* Right iOS-style Borderless Clock + Realtime Weather & Location */}
+              <div className="shrink-0 flex flex-col items-start lg:items-end justify-center pt-2 lg:pt-0 lg:pl-5 border-t lg:border-t-0 lg:border-l border-[#4F39F6]/10">
+                <LiveLocalWeatherBar onHourChange={handleHourChange} />
+              </div>
+            </div>
+          </section>
+        );
+
+        if (!activeLiveClass) {
+          return heroSection;
+        }
+
+        return (
+          <div className="order-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            {heroSection}
+
+            <aside
+              aria-label="Live Class Spotlight"
+              className="lg:col-span-4 xl:col-span-3 rounded-2xl sm:rounded-3xl bg-[#FFFFFF] border border-[#4F39F6]/20 shadow-[0_4px_20px_rgba(79,57,246,0.08)] overflow-hidden flex flex-col justify-between"
+            >
+              <div>
+                {/* Live Class Cover Image */}
+                <div className="relative h-28 sm:h-32 w-full bg-[#EEF2FF] overflow-hidden">
+                  {activeLiveClass.thumbnailUrl ? (
+                    <img
+                      src={activeLiveClass.thumbnailUrl}
+                      alt={activeLiveClass.title}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#4F39F6] via-[#6D28D9] to-[#0EA5E9] text-white">
+                      <Video size={28} />
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+
+                  <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                    <Radio size={10} className="animate-pulse" />
+                    <span>LIVE CLASS</span>
+                  </span>
+
+                  <span
+                    className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                      activeLiveClass.accessType === "free"
+                        ? "bg-emerald-600 text-white"
+                        : activeLiveClass.freeForPro && learnerIsPro
+                        ? "bg-amber-400 text-[#121215]"
+                        : "bg-[#121215]/90 text-white"
+                    }`}
+                  >
+                    {activeLiveClass.accessType === "free" ? (
+                      "GRATIS"
+                    ) : activeLiveClass.freeForPro && learnerIsPro ? (
+                      <>
+                        <Crown size={10} />
+                        <span>GRATIS • PRO</span>
+                      </>
+                    ) : (
+                      activeLiveClass.priceLabel
+                    )}
+                  </span>
+                </div>
+
+                {/* Live Class Info */}
+                <div className="p-3.5 space-y-1.5">
+                  <h2 className="text-sm font-extrabold text-[#121215] line-clamp-2 leading-snug">
+                    {activeLiveClass.title}
+                  </h2>
+                  <p className="text-[11px] font-semibold text-[#4F39F6] flex items-center gap-1.5">
+                    <Calendar size={12} className="shrink-0" />
+                    <span className="truncate">
+                      {formatLiveDateLabel(activeLiveClass.scheduledAt)}
+                    </span>
+                  </p>
+                  {activeLiveClass.speakerName && (
+                    <p className="text-[11px] text-[#5E5E5E] flex items-center gap-1.5">
+                      <User size={11} className="shrink-0 text-[#64748B]" />
+                      <span className="truncate">
+                        {activeLiveClass.speakerName}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Action CTA */}
+              <div className="px-3.5 pb-3.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleJoinLiveClassClick}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition-all cursor-pointer ${
+                    canJoinLiveClassDirectly
+                      ? "bg-[#4F39F6] hover:bg-[#3B28CC]"
+                      : "bg-gradient-to-r from-[#4F39F6] to-[#6D28D9] hover:opacity-95"
+                  }`}
+                >
+                  {canJoinLiveClassDirectly ? (
+                    <>
+                      <Video size={13} />
+                      <span>Join Live Class</span>
+                      <ExternalLink size={11} />
+                    </>
+                  ) : (
+                    <>
+                      <QrCode size={13} />
+                      <span>Daftar &amp; Join</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </aside>
           </div>
-        </div>
-      </section>
+        );
+      })()}
 
       {/* 2. 4 Playful Learning KPI Indicator Cards */}
       <section aria-label="Indikator Belajar" className="order-3 md:order-2 rs-dash-kpi-grid">
@@ -1613,6 +1791,16 @@ export function LearnerHomeDashboard({
         xpState={rumiXpState}
         activeTierKind={activeTierKind}
         onOpenUpgradeModal={onOpenUpgradeModal}
+      />
+
+      {/* Live Class Paid QRIS + WhatsApp Confirmation Modal */}
+      <LiveClassJoinModal
+        open={liveClassModalOpen}
+        liveClass={activeLiveClass || null}
+        learnerProConfig={learnerProConfig}
+        learnerDisplayName={learnerDisplayName}
+        learnerEmail={learnerEmail}
+        onClose={() => setLiveClassModalOpen(false)}
       />
     </div>
   );

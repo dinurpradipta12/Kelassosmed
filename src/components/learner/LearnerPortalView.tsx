@@ -351,6 +351,7 @@ export function LearnerPortalView({
     learnerHasUsedTrial,
     learnerProConfig,
     learnerPagesConfig,
+    activeLiveClass,
     leaderboard,
     rewardsCatalog,
     claimedRewards,
@@ -2564,6 +2565,9 @@ export function LearnerPortalView({
                 onOpenCertificateModal={() => setCertModalOpen(true)}
                 onOpenRewardsModal={() => setRewardsModalOpen(true)}
                 onOpenUpgradeModal={onOpenUpgradeModal}
+                activeLiveClass={activeLiveClass}
+                learnerEmail={currentUser?.email || ""}
+                learnerProConfig={activeProCfg}
               />
             </div>
           )}
